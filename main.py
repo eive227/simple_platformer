@@ -314,24 +314,42 @@ def adjust_tile_size():
 
 last_viewport = None # (width, height) of the browser viewport the display was last fitted to
 
-def fit_display_to_viewport(force=False):
-    # Browser only: size the pygame display and the canvas to the real viewport, so phones aren't stuck with a
-    # fixed 800x600 / 960x640 canvas. Returns True if the display was recreated.
-    global screen, last_viewport
+def ensure_viewport_meta():
+    # Browser only: make mobile browsers use the real device width instead of a zoomed-out ~980px layout
     try:
         import js
-        # Make sure mobile browsers use the real device width instead of a zoomed-out ~980px layout
         if js.document.querySelector('meta[name="viewport"]') is None:
             meta = js.document.createElement("meta")
             meta.name = "viewport"
             meta.content = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
             js.document.head.appendChild(meta)
+    except Exception as e:
+        print("[game] could not add viewport tag:", e)
+
+if WEB:
+    ensure_viewport_meta()
+
+def fit_display_to_viewport(force=False):
+    # Browser only: size the pygame display and the canvas to the visible browser area.
+    # The canvas is pinned with position: fixed so its own size can never change the page layout
+    # (letting it affect the layout made the measured size grow on every check).
+    # Returns True if the display was recreated.
+    global screen, last_viewport
+    try:
+        import js
         w, h = int(js.window.innerWidth), int(js.window.innerHeight)
+        touch = js.navigator.maxTouchPoints > 0
+        biggest_screen_side = max(int(js.window.screen.width), int(js.window.screen.height))
     except Exception as e:
         print("[game] could not read browser viewport:", e)
         return False
 
-    if w <= 0 or h <= 0 or (not force and (w, h) == last_viewport):
+    if w <= 0 or h <= 0 or w > 4096 or h > 4096:
+        return False
+    if touch and (w > biggest_screen_side * 1.3 or h > biggest_screen_side * 1.3):
+        print(f"[game] ignoring implausible viewport {w}x{h} (device screen is {biggest_screen_side}px)")
+        return False
+    if not force and (w, h) == last_viewport:
         return False
     last_viewport = (w, h)
 
@@ -339,12 +357,16 @@ def fit_display_to_viewport(force=False):
     try:
         canvas = js.document.querySelector("canvas")
         if canvas is not None:
-            canvas.style.width = f"{w}px"   # CSS size must equal the pygame size or touch/mouse positions drift
-            canvas.style.height = f"{h}px"
-            canvas.style.display = "block"
-            canvas.style.touchAction = "none"  # stop the page scrolling/zooming when touching the game
-        js.document.body.style.margin = "0"
-        js.document.body.style.overflow = "hidden"
+            # "important" so a stylesheet in the generated page cannot override the size
+            for prop, value in (("position", "fixed"), ("left", "0px"), ("top", "0px"),
+                                ("margin", "0"), ("padding", "0"), ("border", "0"),
+                                ("width", f"{w}px"), ("height", f"{h}px"),
+                                ("max-width", "none"), ("max-height", "none"),
+                                ("touch-action", "none")):  # touch-action stops page scrolling/zooming
+                canvas.style.setProperty(prop, value, "important")
+        for element in (js.document.documentElement, js.document.body):
+            element.style.setProperty("margin", "0", "important")
+            element.style.setProperty("overflow", "hidden", "important")
     except Exception as e:
         print("[game] could not style canvas:", e)
     print(f"[game] display fitted to viewport {w}x{h}")
