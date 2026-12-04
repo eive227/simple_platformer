@@ -11,7 +11,8 @@ DISPLAY_FLAGS = pygame.RESIZABLE if WEB else (pygame.SCALED | pygame.RESIZABLE)
 if 1:  # Initiable variables
     pygame.init()
 
-    grid_size = 15
+    grid_size = 15 # Tiles shown across the screen width
+    min_tiles_y = 10 # Tiles that must always fit vertically (the camera needs room below the player to show the ground)
 
     # Get the device's screen resolution
     display_info = pygame.display.Info()
@@ -28,7 +29,7 @@ if 1:  # Initiable variables
 
     screen = pygame.display.set_mode((screen_width, screen_height), DISPLAY_FLAGS)
 
-    tile_size = screen.get_width() // grid_size
+    tile_size = max(1, min(screen.get_width() // grid_size, screen.get_height() // min_tiles_y))
     grid, grid_2 = {}, {} # grid 1 and grid 2, grid 2 is meant for non visible tiles 
     layer = 1 # Current layer, 1 being the default layer
     cam = [0, 0, 0, 0] # Initial camera position (x, y, target_x, target_y) (Target being where the camera should go to)
@@ -303,7 +304,8 @@ for key, index in grid.items():
 def adjust_tile_size():
     global tile, player_tile, assets, tile_size
     previous_tile_size = tile_size  # Store the previous tile size
-    tile_size = screen.get_width() // grid_size  # Adjust tile size based on the new screen width and grid size
+    # Adjust tile size so grid_size tiles fit across AND min_tiles_y tiles fit vertically (wide phone screens are short)
+    tile_size = max(1, min(screen.get_width() // grid_size, screen.get_height() // min_tiles_y))
     if tile_size != previous_tile_size:
         tile = load_tiles(raw_tile, os.path.join(file_path, "Tiles"), tile_size)
         player_tile = load_player_tiles(raw_player_tiles, os.path.join(file_path, "Player_tiles"), tile_size)
