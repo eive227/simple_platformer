@@ -452,6 +452,22 @@ def render_text(screen, font, text, offset_x=0, offset_y=0):
     text = font.render(text, True, (255,0,0), None)
     screen.blit(text, (30+offset_x, 10+offset_y)) 
 
+def render_text_centered(screen, font, text, center_x, center_y, color=(255,0,0)):
+    # Draws text so that its middle sits exactly on (center_x, center_y)
+    surface = font.render(text, True, color, None)
+    screen.blit(surface, surface.get_rect(center=(center_x, center_y)))
+
+def render_text_lines(screen, font, lines, x=10, y=10, align="left", color=(255,0,0), margin=10):
+    # Draws lines of text stacked downwards, spaced by the font's own line height so they never overlap.
+    # align="right" pins the lines to the right edge of the screen (x is ignored, margin is used instead).
+    line_height = int(font.get_linesize() * 1.15) # a little extra so letters of neighbouring lines never touch
+    for line in lines:
+        surface = font.render(line, True, color, None)
+        draw_x = screen.get_width() - surface.get_width() - margin if align == "right" else x
+        screen.blit(surface, (draw_x, y))
+        y += line_height
+    return y
+
 def render_particles(screen, particles, cam, tile_size):
     if not particles:
         return  # No particles to render
@@ -535,21 +551,38 @@ def convert_screen_to_grid_coordinates(screen_x, screen_y, tile_size, cam):
 def render_single_asset(screen, asset, x, y):
     screen.blit(asset, (x, y)) 
 
+icon_cache = {}
+
+def render_centered_asset(screen, asset, rect):
+    # Draws an icon in the exact middle of rect, shrinking it (keeping its proportions) if it would not fit
+    rx, ry, rw, rh = rect
+    icon_w, icon_h = asset.get_size()
+    fit = min(rw * 0.7 / icon_w, rh * 0.7 / icon_h, 1.0)
+    if fit < 1.0:
+        size = (max(1, int(icon_w * fit)), max(1, int(icon_h * fit)))
+        key = (id(asset), size)
+        if key not in icon_cache:
+            if len(icon_cache) > 20:
+                icon_cache.clear()
+            icon_cache[key] = pygame.transform.smoothscale(asset, size)
+        asset = icon_cache[key]
+    screen.blit(asset, asset.get_rect(center=(rx + rw / 2, ry + rh / 2)))
+
 def device_buttons(screen, tile_size, assets, touching, events):
 
     if touching == 1:
-        left_rect = (screen.get_width() * 0.16, screen.get_height()*0.29, screen.get_width() * 0.3, screen.get_height() * 0.42)
-        left_start_x, left_end_x, left_start_y, left_end_y = 0.16, 0.46, 0.29, 0.71
+        left_rect = (screen.get_width() * 0.14, screen.get_height()*0.29, screen.get_width() * 0.3, screen.get_height() * 0.42)
+        left_start_x, left_end_x, left_start_y, left_end_y = 0.14, 0.44, 0.29, 0.71
     else:
-        left_rect = (screen.get_width() * 0.17, screen.get_height()*0.3, screen.get_width() * 0.28, screen.get_height() * 0.4)
-        left_start_x, left_end_x, left_start_y, left_end_y = 0.17, 0.45, 0.3, 0.7
+        left_rect = (screen.get_width() * 0.15, screen.get_height()*0.3, screen.get_width() * 0.28, screen.get_height() * 0.4)
+        left_start_x, left_end_x, left_start_y, left_end_y = 0.15, 0.43, 0.3, 0.7
 
     if touching == 2:
-        right_rect = (screen.get_width() * 0.58, screen.get_height()*0.29, screen.get_width() * 0.3, screen.get_height() * 0.42)
-        right_start_x, right_end_x, right_start_y, right_end_y = 0.58, 0.88, 0.29, 0.71
+        right_rect = (screen.get_width() * 0.56, screen.get_height()*0.29, screen.get_width() * 0.3, screen.get_height() * 0.42)
+        right_start_x, right_end_x, right_start_y, right_end_y = 0.56, 0.86, 0.29, 0.71
     else:
-        right_rect = (screen.get_width() * 0.59, screen.get_height()*0.3, screen.get_width() * 0.28, screen.get_height() * 0.4)
-        right_start_x, right_end_x, right_start_y, right_end_y = 0.59, 0.87, 0.3, 0.7
+        right_rect = (screen.get_width() * 0.57, screen.get_height()*0.3, screen.get_width() * 0.28, screen.get_height() * 0.4)
+        right_start_x, right_end_x, right_start_y, right_end_y = 0.57, 0.85, 0.3, 0.7
 
     mouse_x, mouse_y = pygame.mouse.get_pos()
     touching = 0
@@ -562,11 +595,11 @@ def device_buttons(screen, tile_size, assets, touching, events):
         if screen.get_height()*right_start_y < mouse_y < screen.get_height()*right_end_y:
             touching = 2
 
-    pygame.draw.rect(screen, (47, 71, 110), left_rect, tile_size*3, tile_size)
-    pygame.draw.rect(screen, (47, 71, 110), right_rect, tile_size*3, tile_size)
+    pygame.draw.rect(screen, (47, 71, 110), left_rect, 0, tile_size)
+    pygame.draw.rect(screen, (47, 71, 110), right_rect, 0, tile_size)
 
-    render_single_asset(screen, assets[0][0], screen.get_width() * 0.21, screen.get_height()*0.35)
-    render_single_asset(screen, assets[1][0], screen.get_width() * 0.63, screen.get_height()*0.35)
+    render_centered_asset(screen, assets[0][0], left_rect)
+    render_centered_asset(screen, assets[1][0], right_rect)
 
     for event in events:
         if event.type == pygame.FINGERDOWN:
@@ -592,16 +625,18 @@ def device_buttons(screen, tile_size, assets, touching, events):
 def phone_controls(screen, events, touch_points, font):
     width, height = screen.get_size()
 
-    size = min(width, height) * 0.13
+    size = max(60, min(width, height) * 0.24) # Large buttons so thumbs hit them easily
     gap = size * 0.12
+    margin_x = width * 0.04
+    margin_bottom = height * 0.07
 
     # Left-side movement buttons
-    left_x = width * 0.05
-    left_y = height - size - height * 0.08
+    left_x = margin_x
+    left_y = height - size - margin_bottom
 
     # Right-side jump and down buttons
-    right_x = width * 0.95 - size
-    right_y = height - (size * 2 + gap) - height * 0.08
+    right_x = width - margin_x - size
+    right_y = height - (size * 2 + gap) - margin_bottom
 
     buttons = {
         "left": pygame.Rect(left_x, left_y, size, size),
@@ -623,20 +658,28 @@ def phone_controls(screen, events, touch_points, font):
 
     controls = {direction: False for direction in buttons}
 
-    # Check whether any finger is pressing a button
+    # Check whether any finger is pressing a button. The touch area reaches halfway into the gaps,
+    # so a thumb that lands slightly off a button still counts (neighbouring areas meet but never overlap)
     for pos in touch_points.values():
         for direction, rect in buttons.items():
-            if rect.collidepoint(pos):
+            if rect.inflate(gap, gap).collidepoint(pos):
                 controls[direction] = True
 
-    # Draw buttons
+    # Draw buttons with an arrow centred in each one
+    arrow = size * 0.28
     for direction, rect in buttons.items():
         color = (90, 130, 190) if controls[direction] else (47, 71, 110)
-        pygame.draw.rect(screen, color, rect, border_radius=12)
+        pygame.draw.rect(screen, color, rect, border_radius=int(size * 0.18))
 
-        # Direction symbols
-        symbols = {"up": "^", "down": "v", "left": "<", "right": ">"}
-        text = font.render(symbols[direction], True, (255, 255, 255))
-        screen.blit(text, text.get_rect(center=rect.center))
+        cx, cy = rect.center
+        if direction == "up":
+            points = [(cx, cy - arrow), (cx - arrow, cy + arrow * 0.7), (cx + arrow, cy + arrow * 0.7)]
+        elif direction == "down":
+            points = [(cx, cy + arrow), (cx - arrow, cy - arrow * 0.7), (cx + arrow, cy - arrow * 0.7)]
+        elif direction == "left":
+            points = [(cx - arrow, cy), (cx + arrow * 0.7, cy - arrow), (cx + arrow * 0.7, cy + arrow)]
+        else:
+            points = [(cx + arrow, cy), (cx - arrow * 0.7, cy - arrow), (cx - arrow * 0.7, cy + arrow)]
+        pygame.draw.polygon(screen, (255, 255, 255), points)
 
     return controls
