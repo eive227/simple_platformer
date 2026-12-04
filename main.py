@@ -312,6 +312,44 @@ def adjust_tile_size():
 
 
 
+last_viewport = None # (width, height) of the browser viewport the display was last fitted to
+
+def fit_display_to_viewport(force=False):
+    # Browser only: size the pygame display and the canvas to the real viewport, so phones aren't stuck with a
+    # fixed 800x600 / 960x640 canvas. Returns True if the display was recreated.
+    global screen, last_viewport
+    try:
+        import js
+        # Make sure mobile browsers use the real device width instead of a zoomed-out ~980px layout
+        if js.document.querySelector('meta[name="viewport"]') is None:
+            meta = js.document.createElement("meta")
+            meta.name = "viewport"
+            meta.content = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+            js.document.head.appendChild(meta)
+        w, h = int(js.window.innerWidth), int(js.window.innerHeight)
+    except Exception as e:
+        print("[game] could not read browser viewport:", e)
+        return False
+
+    if w <= 0 or h <= 0 or (not force and (w, h) == last_viewport):
+        return False
+    last_viewport = (w, h)
+
+    screen = pygame.display.set_mode((w, h), DISPLAY_FLAGS)
+    try:
+        canvas = js.document.querySelector("canvas")
+        if canvas is not None:
+            canvas.style.width = f"{w}px"   # CSS size must equal the pygame size or touch/mouse positions drift
+            canvas.style.height = f"{h}px"
+            canvas.style.display = "block"
+            canvas.style.touchAction = "none"  # stop the page scrolling/zooming when touching the game
+        js.document.body.style.margin = "0"
+        js.document.body.style.overflow = "hidden"
+    except Exception as e:
+        print("[game] could not style canvas:", e)
+    print(f"[game] display fitted to viewport {w}x{h}")
+    return True
+
 async def end_frame(frame_start):
     # Desktop: clock.tick(60) at the top of the loop already paces the game.
     # Browser: clock.tick() would busy-wait and block the page from painting, so instead we sleep
@@ -334,8 +372,10 @@ async def main():
         # Give the page a moment to finish laying out, then create the display again so the canvas
         # is attached and drawn from the first frame instead of waiting for a window resize
         await asyncio.sleep(0.25)
-        screen = pygame.display.set_mode((screen_width, screen_height), DISPLAY_FLAGS)
+        if not fit_display_to_viewport(force=True):
+            screen = pygame.display.set_mode((screen_width, screen_height), DISPLAY_FLAGS)
 
+    last_poll = 0
     running = True
     device_selection_screen = True
     while device_selection_screen:
@@ -355,9 +395,12 @@ async def main():
                 device_selection_screen = False
                 break
 
-            elif event.type == pygame.VIDEORESIZE:
+            elif event.type == pygame.VIDEORESIZE and not WEB: # In the browser the viewport check below handles resizing
                 screen = pygame.display.set_mode((event.w, event.h), DISPLAY_FLAGS)
 
+        if WEB and int(time.perf_counter() * 4) != last_poll: # about 4 times a second
+            last_poll = int(time.perf_counter() * 4)
+            fit_display_to_viewport()
         adjust_tile_size()
         pygame.display.flip()
         await end_frame(frame_start)  # Hand control back to the browser
@@ -453,11 +496,16 @@ async def main():
                 running = False
                 break
 
-            elif event.type == pygame.VIDEORESIZE:
+            elif event.type == pygame.VIDEORESIZE and not WEB: # In the browser the viewport check below handles resizing
                 screen = pygame.display.set_mode((event.w, event.h), DISPLAY_FLAGS)
 
         # Update checkpoint progression
         checkpoint_progression = fn.checkpoint_progression_updater(checkpoint, checkpoint_progression)
+
+        # Browser: refit to the viewport if it changed (rotation, address bar, window resize)
+        if WEB and int(time.perf_counter() * 4) != last_poll: # about 4 times a second
+            last_poll = int(time.perf_counter() * 4)
+            fit_display_to_viewport()
 
         # Adjust tile size based on screen width and grid size
         adjust_tile_size()
