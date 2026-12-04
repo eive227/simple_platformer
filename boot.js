@@ -16,7 +16,7 @@ const canvasAspectHeight = 600;
 const pygodideVersion = "0.1.0";
 // Build-time fingerprint of the app archive. Same content → same URL → browser
 // cache can reuse the zip across reloads. Rebuild after edits to pick up changes.
-const assetRequestCacheBuster = "b9873ff41756";
+const assetRequestCacheBuster = "ca2b3f05b859";
 const knownImportPackageAliases = {
   pygame: "pygame-ce",
 };
