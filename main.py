@@ -407,7 +407,7 @@ async def main():
         clock.tick() if WEB else clock.tick(60)
         screen.fill((40,40,40))
         events = pygame.event.get()
-        fn.render_text(screen, font, "Please Select Device", offset_x=screen.get_width()*0.3, offset_y=screen.get_height()*0.2)
+        fn.render_text_centered(screen, font, "Please Select Device", screen.get_width() / 2, screen.get_height() * 0.15)
         device_button_interaction = fn.device_buttons(screen, tile_size, assets, device_button_interaction, events)
         if device_button_interaction in ("phone", "desktop"):
             device_selection_screen = False
@@ -534,25 +534,28 @@ async def main():
         # Adjust tile size based on screen width and grid size
         adjust_tile_size()
             
-        # Display debug information
-        sx, sy = screen.get_size()
-        sx, sy = sx / 100, sy / 100
+        # Display debug information. Lines are stacked using the font's line height, so they never overlap,
+        # and the right-hand lines are pinned to the right edge so they are never cut off on small screens
+        left_lines, right_lines = [], []
         if round((screen.get_width() / screen.get_height()), 2) != aspect_ratio:
-            fn.render_text(screen, font, f"Aspect Ratio: {screen.get_width() / screen.get_height():.3f}", offset_x = sx*2, offset_y=sy*1)
-            fn.render_text(screen, font, f"Width: {screen.get_width()}, Height: {screen.get_height()}", offset_x = sx*2, offset_y=sy*4)
-            
+            left_lines.append(f"Aspect Ratio: {screen.get_width() / screen.get_height():.3f}")
+            left_lines.append(f"Width: {screen.get_width()}, Height: {screen.get_height()}")
+
         if currently_placing != None:
-            fn.render_text(screen, font, f"Currently Placing: {currently_placing}", offset_x = sx*85, offset_y=sy*1)
-            fn.render_text(screen, font, f"Layer: {layer}", offset_x = sx*85, offset_y=sy*4)
+            right_lines.append(f"Currently Placing: {currently_placing}")
+            right_lines.append(f"Layer: {layer}")
 
         for obj in moveable_objects:
             if obj["object"].name == "player":
                 if obj["object"].debug:
-                    fn.render_text(screen, font, f"Player X: {obj['object'].x:.2f}, Player Y: {obj['object'].y:.2f}", offset_x = sx*2, offset_y=sy*7)
-                    fn.render_text(screen, font, f"Velocity X: {obj['object'].velocity_x:.3f}, Velocity Y: {obj['object'].velocity_y:.3f}", offset_x = sx*2, offset_y=sy*10)
-                    fn.render_text(screen, font, f"Touching Floor: {obj['object'].touching_floor}", offset_x = sx*2, offset_y=sy*13)
-                    fn.render_text(screen, font, f"Frame: {obj['object'].frame}", offset_x = sx*2, offset_y=sy*16)
-                    fn.render_text(screen, font, f"FPS: {clock.get_fps():.2f}", offset_x = sx*2, offset_y=sy*19)
+                    left_lines.append(f"Player X: {obj['object'].x:.2f}, Player Y: {obj['object'].y:.2f}")
+                    left_lines.append(f"Velocity X: {obj['object'].velocity_x:.3f}, Velocity Y: {obj['object'].velocity_y:.3f}")
+                    left_lines.append(f"Touching Floor: {obj['object'].touching_floor}")
+                    left_lines.append(f"Frame: {obj['object'].frame}")
+                    left_lines.append(f"FPS: {clock.get_fps():.2f}")
+
+        fn.render_text_lines(screen, font, left_lines, x=10, y=10)
+        fn.render_text_lines(screen, font, right_lines, y=10, align="right", margin=10)
 
         # Flip to next frame
         pygame.display.flip()
